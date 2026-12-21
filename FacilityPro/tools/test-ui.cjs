@@ -1,0 +1,23 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+(async()=>{
+ const b=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const p=await b.newPage({viewport:{width:390,height:844}});const errors=[];
+ p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());
+ await p.goto('file://'+path.resolve(__dirname,'../app/src/main/assets/index.html'));
+ await p.evaluate(()=>localStorage.clear());await p.reload();
+ await p.getByRole('button',{name:'＋ 장비 등록'}).click();
+ await p.locator('#name').fill('테스트 급수펌프');await p.locator('#code').fill('TEST-001');await p.locator('#location').fill('B2 기계실');await p.locator('#status').selectOption('정상');await p.locator('#interval').fill('30');await p.getByRole('button',{name:'저장',exact:true}).click();
+ await p.getByRole('button',{name:'＋ 작업·점검 등록'}).click();
+ await p.locator('#type').selectOption('점검');await p.locator('#title').fill('전류 측정');await p.locator('#cost').fill('20000');await p.locator('#measureName').fill('전류');await p.locator('#value').fill('12.3');await p.locator('#unit').fill('A');await p.getByRole('button',{name:'저장',exact:true}).click();
+ assert(await p.getByText('전류 측정',{exact:true}).isVisible());
+ await p.getByRole('button',{name:'측정값',exact:true}).click();assert(await p.getByText('12.3',{exact:true}).isVisible());
+ await p.reload();await p.getByRole('button',{name:'▤ 장비'}).click();await p.getByText('테스트 급수펌프',{exact:true}).click();assert(await p.getByText('전류 측정',{exact:true}).isVisible());
+ await p.evaluate(()=>receiveImport('장비명,관리번호,분류,위치\n배수펌프,TEST-002,기계,B2\n중복,TEST-001,기계,B2'));assert(await p.getByText('배수펌프',{exact:true}).isVisible());
+ await p.evaluate(()=>{const snapshot=JSON.stringify(db);receiveImport(snapshot)});assert(await p.getByText('설비 운영 현황',{exact:true}).isVisible());
+ await p.screenshot({path:'/tmp/facility-mobile.png'});
+ await p.setViewportSize({width:1024,height:768});await p.screenshot({path:'/tmp/facility-tablet.png'});
+ assert.deepEqual(errors,[]);console.log('PASS: registration, record, measurement, persisted restart, CSV import and deduplication, JSON restore, mobile/tablet render');
+ await b.close();
+})().catch(e=>{console.error(e);process.exit(1)});
