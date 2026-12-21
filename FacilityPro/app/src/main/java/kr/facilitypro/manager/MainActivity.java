@@ -17,9 +17,9 @@ public class MainActivity extends Activity {
  WebView web; ValueCallback<Uri[]> chooser; String pendingText; String pendingName;
  File file(){return new File(getFilesDir(),"facility-data.json");}
  @Override public void onCreate(Bundle b){super.onCreate(b);
-  getWindow().setStatusBarColor(Color.rgb(16,40,59));getWindow().setNavigationBarColor(Color.rgb(16,40,59));
+  applyTheme(false);
   web=new WebView(this); setContentView(web);
-  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(true);
+  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setTextZoom(100);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(true);
   web.addJavascriptInterface(new Bridge(),"Native");
   web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,String url){return true;}});
   web.setWebChromeClient(new WebChromeClient(){
@@ -28,7 +28,9 @@ public class MainActivity extends Activity {
    @Override public boolean onJsConfirm(WebView v,String u,String m,JsResult r){new AlertDialog.Builder(MainActivity.this).setMessage(m).setPositiveButton("확인",(d,x)->r.confirm()).setNegativeButton("취소",(d,x)->r.cancel()).setOnCancelListener(d->r.cancel()).show();return true;}
   });web.loadUrl("file:///android_asset/index.html");
  }
+ void applyTheme(boolean dark){int c=dark?Color.rgb(25,36,46):Color.WHITE;getWindow().setStatusBarColor(c);getWindow().setNavigationBarColor(c);getWindow().getDecorView().setSystemUiVisibility(dark?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
  class Bridge {
+  @JavascriptInterface public void setTheme(boolean dark){runOnUiThread(()->applyTheme(dark));}
   @JavascriptInterface public synchronized String load(){try{return read(new FileInputStream(file()),80*1024*1024);}catch(Exception e){return "";}}
   @JavascriptInterface public synchronized boolean save(String data){try{new JSONObject(data);File temp=new File(getFilesDir(),"facility-data.tmp");try(FileOutputStream out=new FileOutputStream(temp)){out.write(data.getBytes(StandardCharsets.UTF_8));out.getFD().sync();}return temp.renameTo(file());}catch(Exception e){return false;}}
   @JavascriptInterface public void exportFile(String name,String content,String mime){runOnUiThread(()->{pendingText=content;pendingName=name;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(mime);i.putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(i,12);});}
