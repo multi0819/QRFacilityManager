@@ -86,3 +86,19 @@ assert(!run("buildReport('schedule','주',today,today).rows.some(r=>r.join(' ').
 run("reportPreview('completed','일',today,today);printPeriodReport()");
 assert(outputs.at(-1)[1].includes('완료 작업 보고서'));assert(outputs.at(-1)[1].includes('고장 확인'));assert(outputs.at(-1)[1].includes('보고기간'));
 console.log('PASS: unified fault registration, automatic pending and dated scheduling, completion transition, weekly/monthly periods, report preview/export');
+
+// 1.0.9: reproduce legacy status/type mismatch, delete, and exclude normal assets.
+run("commit({...fresh(),assets:[{id:'a1',name:'AHU-G1',code:'A1',status:'고장'},{id:'a2',name:'AHU-G2',code:'A2',status:'정상'}],records:[{id:'r1',assetId:'a1',date:today,type:'정비',status:'고장',title:'고장 등록',progress:'접수',cost:'1000'},{id:'r2',assetId:'a2',date:today,type:'정비',status:'정상',title:'정상 정비',cost:'2000'}]})");
+run("navigate('report')");
+assert.equal(run('statistics().rs.length'),2);assert.equal(run('statistics().faults.length'),1);
+assert.equal(run('statistics().rank.length'),1);assert(els.get('app').innerHTML.includes('AHU-G1'));assert(!els.get('app').innerHTML.includes('AHU-G2'));
+run("showFaultRecords()");assert(els.get('app').innerHTML.includes('고장 등록'));assert(!els.get('app').innerHTML.includes('정상 정비'));
+run("deleteRecord('r2');navigate('report')");assert.equal(run('statistics().rs.length'),1);assert.equal(run('statistics().faults.length'),1);assert.equal(run('cost(statistics().rs)'),1000);
+run("deleteRecord('r1')");assert.equal(run('statistics().rs.length'),0);assert.equal(run('statistics().faults.length'),0);assert.equal(run('statistics().rank.length'),0);assert.equal(run("asset('a1').status"),'미확인');
+assert.equal(JSON.parse(saved).records.length,0);
+run("recordForm('a2')");
+submit({...f,assetId:'a2',type:'정비',status:'고장',title:'신규 고장',progress:'접수'});
+assert.equal(run('statistics().faults.length'),1);assert.equal(run("db.records[0].type"),'고장');assert.equal(run("asset('a2').status"),'고장');assert.equal(run("db.records[0].previousStatus"),'정상');
+run("deleteRecord(db.records[0].id)");assert.equal(run("asset('a2').status"),'정상');assert.equal(run('statistics().rs.length'),0);assert.equal(run('statistics().rank.length'),0);
+run("commit({...db,assets:db.assets.map(a=>a.id==='a1'?{...a,status:'고장'}:a)})");run("navigate('report')");assert.equal(run('statistics().unrecorded'),1);assert.equal(run('statistics().faults.length'),0);assert(els.get('app').innerHTML.includes('고장 이력 미등록 1대'));assert(!els.get('app').innerHTML.includes('AHU-G2'));
+console.log('PASS: legacy fault classification; current-only fault separated; actual deletion persisted; status restored; no normal-only equipment in fault ranking');
