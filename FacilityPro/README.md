@@ -1,4 +1,4 @@
-# 설비관리 Pro (FacilityPro) 1.0.0
+# 설비관리 Pro (FacilityPro) 1.0.1
 
 관리자 단독형 Android 시설 유지보수 앱. 기존 QRFacilityManager 프로젝트를 변경하지 않고 별도 앱으로 구현했습니다. 앱 ID: `kr.facilitypro.manager`, Android 8.0 이상.
 
@@ -18,3 +18,7 @@ Android SDK platform 35, Build Tools 35 및 JDK 17 이상 필요. `ANDROID_HOME`
 
 ## 테스트
 `node tools/test-model.cjs`로 모델/내보내기/복원 테스트. `tools/test-ui.cjs`는 Playwright 및 Chromium 설치 환경에서 UI 검증용. 실제 Android 단말 테스트 필요.
+
+## 1.0.1
+- 홈/목록/상세/설정 디자인 개편: 컴팩트한 장비 현황, 정돈된 정보 계층, 라인 아이콘, 밝은 하단 탐색 메뉴.
+- 좁은 모바일 화면에서 제목·버튼 줄바꿈 완화 및 WebView 글자 확대 정규화. 기존 앱 ID, 서명키, 데이터 형식 유지.
