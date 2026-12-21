@@ -58,16 +58,31 @@ assert(run('valid(db)'));assert(run('valid({version:1,assets:db.assets,records:d
 run('backup()');const finalBackup=outputs.at(-1)[1];assert.equal(JSON.parse(finalBackup).parts[0].qty,4);assert.equal(JSON.parse(finalBackup).reviews.length,1);
 run('commit(fresh())');ctx.restore=finalBackup;run('receiveImport(restore)');assert.equal(run('parts()[0].qty'),4);assert.equal(run('reviews().length'),1);
 console.log('PASS: six cards, legacy backup compatibility, pending-to-completed work, review deduplication, stock receiving/issuing/overdraw prevention, new-data backup and restore');
-// 1.0.7 - existing asset selection for abnormal condition registration.
-run("setStatus('이상')");assert.equal(run('page'),'issues');assert(els.get('app').innerHTML.includes('이상 등록'));assert(!els.get('app').innerHTML.includes('assetForm()'));
+
+// 1.0.8: common registration + schedule / completed reports
+ctx.Native.printReport=(name,html)=>outputs.push([name,html,'print']);
+run("setStatus('이상')");assert.equal(run('page'),'issues');assert(els.get('app').innerHTML.includes('작업 등록'));assert(!els.get('app').innerHTML.includes('assetForm()'));
 const qtyBefore=run('db.assets.length'),recordBefore=run('db.records.length');run('issueForm()');
-assert(els.get('overlay').innerHTML.includes('등록된 장비 선택'));assert(els.get('overlay').innerHTML.includes('급수펌프'));assert(!els.get('overlay').innerHTML.includes('장비 신규 등록'));
-submit({assetId:'',status:'주의',title:'미선택',date:day,note:'',progress:'접수'});
-assert.equal(run('db.records.length'),recordBefore);
+assert(els.get('overlay').innerHTML.includes('등록된 장비 선택'));assert(els.get('overlay').innerHTML.includes('급수펌프'));
+const f={assetId:'',type:'고장',status:'고장',title:'고장 확인',date:day,deadline:'',note:'진동 이상',progress:'완료',worker:'관리자',measureName:'',value:'',nextDue:'',cost:'1000',vendor:'',cause:'',part:'',unit:''};
+submit(f);assert.equal(run('db.records.length'),recordBefore);
 const existing=run("db.assets.find(a=>a.code==='MP-001').id");ctx.existing=existing;
-submit({assetId:existing,status:'주의',title:'이상 진동',date:day,note:'점검 필요',progress:'접수'});
-assert.equal(run('db.assets.length'),qtyBefore);assert.equal(run('asset(existing).status'),'주의');assert.equal(run('db.records.length'),recordBefore+1);assert(run("db.records.some(r=>r.assetId===existing&&r.title==='이상 진동'&&openWork(r))"));assert(els.get('app').innerHTML.includes('급수펌프'));
-run('issueForm()');submit({assetId:existing,status:'고장',title:'고장 확인',date:day,note:'상태만 기록',progress:'완료'});
-assert.equal(run('db.assets.length'),qtyBefore);assert.equal(run('asset(existing).status'),'고장');assert(run("db.records.some(r=>r.title==='고장 확인'&&r.type==='고장'&&!openWork(r))"));
-run("issueFilter='고장';openAsset(existing);returnToList()");assert.equal(run('page'),'issues');assert.equal(run('issueFilter'),'고장');
-console.log('PASS: existing equipment required, status update without duplicate asset, linked/open or history-only record and preserved issue screen');
+submit({...f,assetId:existing});
+assert.equal(run('db.assets.length'),qtyBefore);assert.equal(run('asset(existing).status'),'고장');assert.equal(run('db.records.length'),recordBefore+1);
+assert(run("db.records.some(r=>r.assetId===existing&&r.title==='고장 확인'&&openWork(r))"));
+assert(run("scheduleEntries().some(r=>r.assetId===existing&&r.subject==='고장 확인'&&r.date===today)"));
+run("setScheduleFilter('전체')");assert(els.get('app').innerHTML.includes('고장 확인'));assert(els.get('app').innerHTML.includes('보고서'));
+run("navigate('openworks')");assert(els.get('app').innerHTML.includes('고장 확인'));
+const fault=run("db.records.find(r=>r.title==='고장 확인').id");ctx.fault=fault;
+run("recordForm(existing,fault,false,true)");submit({...f,assetId:existing,status:'정상',progress:'완료'});
+assert.equal(run('asset(existing).status'),'정상');assert(!run("db.records.some(r=>r.id===fault&&openWork(r))"));
+assert(!run("scheduleEntries().some(r=>r.id===fault)"));
+assert.equal(run("db.records.find(r=>r.id===fault).finished"),day);
+run("navigate('records')");assert(els.get('app').innerHTML.includes('완료 작업 보고서'));
+assert.deepEqual(Array.from(run("periodBounds('주','2026-12-21')")),['2026-12-21','2026-12-27']);
+assert.deepEqual(Array.from(run("periodBounds('월','2026-12-21')")),['2026-12-01','2026-12-31']);
+assert(run("buildReport('completed','일',today,today).rows.some(r=>r.join(' ').includes('고장 확인'))"));
+assert(!run("buildReport('schedule','주',today,today).rows.some(r=>r.join(' ').includes('고장 확인'))"));
+run("reportPreview('completed','일',today,today);printPeriodReport()");
+assert(outputs.at(-1)[1].includes('완료 작업 보고서'));assert(outputs.at(-1)[1].includes('고장 확인'));assert(outputs.at(-1)[1].includes('보고기간'));
+console.log('PASS: unified fault registration, automatic pending and dated scheduling, completion transition, weekly/monthly periods, report preview/export');
