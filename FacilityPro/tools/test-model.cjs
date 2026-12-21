@@ -58,3 +58,16 @@ assert(run('valid(db)'));assert(run('valid({version:1,assets:db.assets,records:d
 run('backup()');const finalBackup=outputs.at(-1)[1];assert.equal(JSON.parse(finalBackup).parts[0].qty,4);assert.equal(JSON.parse(finalBackup).reviews.length,1);
 run('commit(fresh())');ctx.restore=finalBackup;run('receiveImport(restore)');assert.equal(run('parts()[0].qty'),4);assert.equal(run('reviews().length'),1);
 console.log('PASS: six cards, legacy backup compatibility, pending-to-completed work, review deduplication, stock receiving/issuing/overdraw prevention, new-data backup and restore');
+// 1.0.7 - existing asset selection for abnormal condition registration.
+run("setStatus('이상')");assert.equal(run('page'),'issues');assert(els.get('app').innerHTML.includes('이상 등록'));assert(!els.get('app').innerHTML.includes('assetForm()'));
+const qtyBefore=run('db.assets.length'),recordBefore=run('db.records.length');run('issueForm()');
+assert(els.get('overlay').innerHTML.includes('등록된 장비 선택'));assert(els.get('overlay').innerHTML.includes('급수펌프'));assert(!els.get('overlay').innerHTML.includes('장비 신규 등록'));
+submit({assetId:'',status:'주의',title:'미선택',date:day,note:'',progress:'접수'});
+assert.equal(run('db.records.length'),recordBefore);
+const existing=run("db.assets.find(a=>a.code==='MP-001').id");ctx.existing=existing;
+submit({assetId:existing,status:'주의',title:'이상 진동',date:day,note:'점검 필요',progress:'접수'});
+assert.equal(run('db.assets.length'),qtyBefore);assert.equal(run('asset(existing).status'),'주의');assert.equal(run('db.records.length'),recordBefore+1);assert(run("db.records.some(r=>r.assetId===existing&&r.title==='이상 진동'&&openWork(r))"));assert(els.get('app').innerHTML.includes('급수펌프'));
+run('issueForm()');submit({assetId:existing,status:'고장',title:'고장 확인',date:day,note:'상태만 기록',progress:'완료'});
+assert.equal(run('db.assets.length'),qtyBefore);assert.equal(run('asset(existing).status'),'고장');assert(run("db.records.some(r=>r.title==='고장 확인'&&r.type==='고장'&&!openWork(r))"));
+run("issueFilter='고장';openAsset(existing);returnToList()");assert.equal(run('page'),'issues');assert.equal(run('issueFilter'),'고장');
+console.log('PASS: existing equipment required, status update without duplicate asset, linked/open or history-only record and preserved issue screen');
