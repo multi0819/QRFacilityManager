@@ -19,6 +19,8 @@ run("commit({...db,assets:[...db.assets.map(a=>({...a,status:'정상',due:''})),
 run("navigate('home')");
 assert(els.get('app').innerHTML.includes('kpi red'));
 assert(els.get('app').innerHTML.includes('kpi amber'));
-assert(els.get('app').innerHTML.includes('장비 바로가기'));
+assert(!els.get('app').innerHTML.includes('장비 바로가기'));assert(!els.get('app').innerHTML.includes('확인할 업무'));assert(!els.get('app').innerHTML.includes('최근 작업'));
 run("setStatus('이상')");assert(els.get('app').innerHTML.includes('고장 테스트'));assert(!els.get('app').innerHTML.includes('급수펌프'));
 console.log('PASS: status dashboard, equipment shortcut and alert filter');
+
+run("setScheduleFilter('도래')");assert(els.get('app').innerHTML.includes('고장 테스트'));assert(!els.get('app').innerHTML.includes('급수펌프'));run("openAsset(db.assets.find(a=>a.code==='FAIL').id);returnToList()");assert.equal(run('scheduleFilter'),'도래');console.log('PASS: simplified home, due-only schedule and preserved list filter');
