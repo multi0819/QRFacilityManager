@@ -24,3 +24,37 @@ run("setStatus('이상')");assert(els.get('app').innerHTML.includes('고장 테�
 console.log('PASS: status dashboard, equipment shortcut and alert filter');
 
 run("setScheduleFilter('도래')");assert(els.get('app').innerHTML.includes('고장 테스트'));assert(!els.get('app').innerHTML.includes('급수펌프'));run("openAsset(db.assets.find(a=>a.code==='FAIL').id);returnToList()");assert.equal(run('scheduleFilter'),'도래');console.log('PASS: simplified home, due-only schedule and preserved list filter');
+// 1.0.4: simulate actual page form submissions through the same submit callbacks
+ctx.FormData=class {constructor(target){return Object.entries(target);}};
+const submit=values=>els.get('editForm').onsubmit({preventDefault(){},target:values});
+run("navigate('home')");
+let h=els.get('app').innerHTML;
+for(const t of ['전체 장비','주의·고장','점검 도래','미완료 작업','교체 검토','부품 재고'])assert(h.includes(t));
+assert(!h.includes('정상 장비'));assert(!h.includes('작업 등록'));assert(!h.includes('장비 등록'));
+assert.equal((h.match(/class="kpi /g)||[]).length,6);
+const aid=run("db.assets.find(a=>a.code==='FAIL').id"),day=run('today');
+run("navigate('openworks');recordForm(null,null,true)");
+submit({assetId:aid,type:'점검',progress:'부품 대기',deadline:day,date:day,title:'필터 도착 대기',status:'변경 없음',note:'필터 주문',worker:'관리자',vendor:'',part:'',cost:'',nextDue:'2030-01-01',measureName:'',value:'',unit:'',cause:''});
+assert.equal(run('db.records.filter(openWork).length'),1);assert.equal(run("db.assets.find(a=>a.code==='FAIL').due"),day);
+assert(els.get('app').innerHTML.includes('필터 도착 대기'));
+const rid=run('db.records.find(openWork).id');ctx.rid=rid;
+run("recordForm(null,rid,false,true)");
+submit({assetId:aid,type:'점검',progress:'완료',deadline:day,date:day,title:'필터 도착 대기',status:'정상',note:'교체 완료',worker:'관리자',vendor:'',part:'필터',cost:'5000',nextDue:'2030-01-01',measureName:'',value:'',unit:'',cause:''});
+assert.equal(run('db.records.filter(openWork).length'),0);assert.equal(run('db.records.find(r=>r.id===rid).finished'),day);assert.equal(run("db.assets.find(a=>a.code==='FAIL').due"),'2030-01-01');
+run("navigate('reviews');reviewForm()");
+submit({assetId:aid,reason:'노후',state:'검토중',target:'2030-01-01',budget:'500000',note:'교체 검토'});
+assert.equal(run('reviews().filter(activeReview).length'),1);assert(els.get('app').innerHTML.includes('노후'));
+run('reviewForm()');submit({assetId:aid,reason:'중복',state:'검토중',target:'',budget:'',note:''});
+assert.equal(run('reviews().length'),1);
+run("navigate('inventory');partForm()");
+submit({name:'필터',spec:'500×500',assetId:aid,place:'창고',unit:'개',qty:'5',min:'2',note:''});
+assert.equal(run('parts()[0].qty'),5);assert(els.get('app').innerHTML.includes('필터'));
+run("stockForm(parts()[0].id)");submit({kind:'출고',qty:'4',date:day,note:'필터 교체'});
+assert.equal(run('parts()[0].qty'),1);assert(els.get('app').innerHTML.includes('부족'));
+run("stockForm(parts()[0].id)");submit({kind:'출고',qty:'2',date:day,note:'초과'});assert.equal(run('parts()[0].qty'),1);
+run("stockForm(parts()[0].id)");submit({kind:'입고',qty:'3',date:day,note:'자동 반영'});assert.equal(run('parts()[0].qty'),4);
+run("stockHistory(parts()[0].id)");assert(els.get('overlay').innerHTML.includes('필터 교체'));
+assert(run('valid(db)'));assert(run('valid({version:1,assets:db.assets,records:db.records})'));
+run('backup()');const finalBackup=outputs.at(-1)[1];assert.equal(JSON.parse(finalBackup).parts[0].qty,4);assert.equal(JSON.parse(finalBackup).reviews.length,1);
+run('commit(fresh())');ctx.restore=finalBackup;run('receiveImport(restore)');assert.equal(run('parts()[0].qty'),4);assert.equal(run('reviews().length'),1);
+console.log('PASS: six cards, legacy backup compatibility, pending-to-completed work, review deduplication, stock receiving/issuing/overdraw prevention, new-data backup and restore');
