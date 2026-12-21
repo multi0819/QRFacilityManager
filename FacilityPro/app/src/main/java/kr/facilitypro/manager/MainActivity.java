@@ -28,7 +28,7 @@ public class MainActivity extends Activity {
    @Override public boolean onJsConfirm(WebView v,String u,String m,JsResult r){new AlertDialog.Builder(MainActivity.this).setMessage(m).setPositiveButton("확인",(d,x)->r.confirm()).setNegativeButton("취소",(d,x)->r.cancel()).setOnCancelListener(d->r.cancel()).show();return true;}
   });web.loadUrl("file:///android_asset/index.html");
  }
- void applyTheme(boolean dark){int c=dark?Color.rgb(25,36,46):Color.WHITE;getWindow().setStatusBarColor(c);getWindow().setNavigationBarColor(c);getWindow().getDecorView().setSystemUiVisibility(dark?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
+ void applyTheme(boolean dark){int c=dark?Color.rgb(27,38,54):Color.WHITE;getWindow().setStatusBarColor(c);getWindow().setNavigationBarColor(c);getWindow().getDecorView().setSystemUiVisibility(dark?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
  class Bridge {
   @JavascriptInterface public void setTheme(boolean dark){runOnUiThread(()->applyTheme(dark));}
   @JavascriptInterface public synchronized String load(){try{return read(new FileInputStream(file()),80*1024*1024);}catch(Exception e){return "";}}
