@@ -9,7 +9,7 @@ JAR="${ANDROID_HOME}/platforms/android-35/android.jar"
 mkdir -p build/classes build/dex
 "$BT/aapt2" compile --dir app/src/main/res -o build/res.zip
 "$BT/aapt2" link -I "$JAR" --manifest app/src/main/AndroidManifest.xml -A app/src/main/assets -o build/unsigned.apk build/res.zip
-javac --release 8 -encoding UTF-8 -cp "$JAR" -d build/classes app/src/main/java/kr/facilitypro/manager/MainActivity.java
+javac --release 8 -encoding UTF-8 -cp "$JAR" -d build/classes $(find app/src/main/java -name '*.java')
 "$BT/d8" --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 python3 - <<'PY'
 import zipfile
