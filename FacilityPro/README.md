@@ -1,4 +1,4 @@
-# 설비관리 Pro (FacilityPro) 1.0.6
+# 설비관리 Pro (FacilityPro) 1.0.7
 
 관리자 단독형 Android 시설 유지보수 앱. 기존 QRFacilityManager 프로젝트를 변경하지 않고 별도 앱으로 구현했습니다. 앱 ID: `kr.facilitypro.manager`, Android 8.0 이상.
 
@@ -44,3 +44,7 @@ Android SDK platform 35, Build Tools 35 및 JDK 17 이상 필요. `ANDROID_HOME`
 ## 1.0.6
 - 제목을 더 크고 굵게 변경하고, 6개 카드의 산업용 설비 일러스트를 밑그림으로 배치.
 - 원본 생성 이미지를 오프라인 WebP 스프라이트로 최적화하고 dashboard-art.css에 포함.
+
+## 1.0.7
+- 대시보드 밑그림 밝기 약 10% 감소, 하단 탐색 메뉴 컬러 아이콘 적용.
+- 주의·고장 전용 목록 및 이상 등록: 신규 장비를 생성하지 않고 등록된 장비에 상태와 발생일·이상내용을 기록. 미완료 작업 연동 여부 선택 가능.
