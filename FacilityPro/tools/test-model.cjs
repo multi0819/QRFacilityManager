@@ -14,3 +14,11 @@ run("exportRecords()");assert(outputs[1][1].includes('전류 측정'));
 assert.equal(run("valid({...db,assets:[...db.assets,db.assets[0]]})"),false);
 for(const page of ['home','assets','records','schedule','report','settings'])run("navigate('"+page+"')");
 console.log('PASS: CSV import and deduplication, persisted record, measurements, annual cost, backup/restore, report export, screen rendering');
+// Dashboard glanceability and status routing
+run("commit({...db,assets:[...db.assets.map(a=>({...a,status:'정상',due:''})),{id:uid(),name:'고장 테스트',code:'FAIL',category:'기계',status:'고장',due:today}]})");
+run("navigate('home')");
+assert(els.get('app').innerHTML.includes('kpi red'));
+assert(els.get('app').innerHTML.includes('kpi amber'));
+assert(els.get('app').innerHTML.includes('장비 바로가기'));
+run("setStatus('이상')");assert(els.get('app').innerHTML.includes('고장 테스트'));assert(!els.get('app').innerHTML.includes('급수펌프'));
+console.log('PASS: status dashboard, equipment shortcut and alert filter');
