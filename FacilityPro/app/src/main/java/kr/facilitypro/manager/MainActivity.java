@@ -4,6 +4,10 @@ import android.os.*;
 import android.content.*;
 import android.net.Uri;
 import android.webkit.*;
+import android.print.*;
+import android.provider.Settings;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -14,26 +18,34 @@ import org.w3c.dom.*;
 import org.json.*;
 
 public class MainActivity extends Activity {
- WebView web; ValueCallback<Uri[]> chooser; String pendingText; String pendingName;
+ WebView web; WebView printWeb; boolean pageLoaded=false; ValueCallback<Uri[]> chooser; String pendingText; String pendingName;
  File file(){return new File(getFilesDir(),"facility-data.json");}
  @Override public void onCreate(Bundle b){super.onCreate(b);
   applyTheme(false);
   web=new WebView(this); setContentView(web);
   WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setTextZoom(100);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(true);
   web.addJavascriptInterface(new Bridge(),"Native");
-  web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,String url){return true;}});
+  web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,String url){return true;}@Override public void onPageFinished(WebView v,String url){pageLoaded=true;openScheduleIfRequested();}});
   web.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams p){if(chooser!=null)chooser.onReceiveValue(null);chooser=cb;try{startActivityForResult(p.createIntent(),11);}catch(Exception e){chooser=null;cb.onReceiveValue(null);}return true;}
    @Override public boolean onJsAlert(WebView v,String u,String m,JsResult r){new AlertDialog.Builder(MainActivity.this).setMessage(m).setPositiveButton("확인",(d,x)->r.confirm()).setOnCancelListener(d->r.cancel()).show();return true;}
    @Override public boolean onJsConfirm(WebView v,String u,String m,JsResult r){new AlertDialog.Builder(MainActivity.this).setMessage(m).setPositiveButton("확인",(d,x)->r.confirm()).setNegativeButton("취소",(d,x)->r.cancel()).setOnCancelListener(d->r.cancel()).show();return true;}
-  });web.loadUrl("file:///android_asset/index.html");
+  });web.loadUrl("file:///android_asset/index.html");ReminderReceiver.channel(this);ReminderReceiver.checkAsync(this);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!ReminderReceiver.prefs(this).getBoolean("asked",false)){ReminderReceiver.prefs(this).edit().putBoolean("asked",true).apply();requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},41);}
  }
+ void openScheduleIfRequested(){if(pageLoaded&&getIntent().getBooleanExtra("openSchedule",false)){getIntent().removeExtra("openSchedule");web.evaluateJavascript("setScheduleFilter('도래')",null);}}
+ @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);openScheduleIfRequested();}
+ @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==41&&ReminderReceiver.allowed(this)){ReminderReceiver.checkAsync(this);}}
+ void enableReminderSettings(){ReminderReceiver.channel(this);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},41);return;}Intent i=new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName());startActivity(i);}
+ void printReport(String name,String html){if(printWeb!=null)printWeb.destroy();printWeb=new WebView(this);printWeb.getSettings().setJavaScriptEnabled(false);printWeb.setWebViewClient(new WebViewClient(){boolean printed=false;@Override public void onPageFinished(WebView v,String url){if(printed)return;printed=true;try{PrintManager m=(PrintManager)getSystemService(PRINT_SERVICE);if(m==null)throw new Exception();m.print(name,v.createPrintDocumentAdapter(name),new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape()).setColorMode(PrintAttributes.COLOR_MODE_COLOR).build());}catch(Exception e){js("toast","인쇄 기능을 열 수 없습니다.");}}});printWeb.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);}
  void applyTheme(boolean dark){int c=dark?Color.rgb(27,38,54):Color.WHITE;getWindow().setStatusBarColor(c);getWindow().setNavigationBarColor(c);getWindow().getDecorView().setSystemUiVisibility(dark?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
  class Bridge {
   @JavascriptInterface public void setTheme(boolean dark){runOnUiThread(()->applyTheme(dark));}
   @JavascriptInterface public synchronized String load(){try{return read(new FileInputStream(file()),80*1024*1024);}catch(Exception e){return "";}}
-  @JavascriptInterface public synchronized boolean save(String data){try{new JSONObject(data);File temp=new File(getFilesDir(),"facility-data.tmp");try(FileOutputStream out=new FileOutputStream(temp)){out.write(data.getBytes(StandardCharsets.UTF_8));out.getFD().sync();}return temp.renameTo(file());}catch(Exception e){return false;}}
+  @JavascriptInterface public synchronized boolean save(String data){try{new JSONObject(data);File temp=new File(getFilesDir(),"facility-data.tmp");try(FileOutputStream out=new FileOutputStream(temp)){out.write(data.getBytes(StandardCharsets.UTF_8));out.getFD().sync();}boolean ok=temp.renameTo(file());if(ok)ReminderReceiver.checkAsync(MainActivity.this);return ok;}catch(Exception e){return false;}}
   @JavascriptInterface public void exportFile(String name,String content,String mime){runOnUiThread(()->{pendingText=content;pendingName=name;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(mime);i.putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(i,12);});}
+  @JavascriptInterface public void printReport(String name,String html){runOnUiThread(()->MainActivity.this.printReport(name,html));}
+  @JavascriptInterface public void enableReminders(){runOnUiThread(()->enableReminderSettings());}
+  @JavascriptInterface public void testReminder(){runOnUiThread(()->{if(ReminderReceiver.test(MainActivity.this))js("toast","테스트 알림을 보냈습니다.");else{js("toast","알림 권한을 허용하세요.");enableReminderSettings();}});}
   @JavascriptInterface public void exit(){runOnUiThread(()->finish());}
   @JavascriptInterface public void importFile(){runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,13);});}
  }
