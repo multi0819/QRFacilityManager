@@ -29,15 +29,17 @@ public class ReminderReceiver extends BroadcastReceiver {
    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at.getTimeInMillis(),pi);
   }catch(Exception ignored){}
  }
- static void checkAsync(Context c){Context app=c.getApplicationContext();schedule(app);if(afterMorning())new Thread(()->notifyDue(app)).start();}
- static void send(Context c,String title,String msg,int n,int id){
+ static void checkAsync(Context c){Context app=c.getApplicationContext();schedule(app);new Thread(()->{if(afterMorning())notifyDue(app);else cancelDue(app);}).start();}
+ static void cancelDue(Context c){NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)nm.cancel(ID);}
+ static boolean activeDue(Context c){NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())if(n.getId()==ID)return true;return false;}
+ static void send(Context c,String title,String msg,int n,int id,boolean quiet){
   if(!allowed(c))return;channel(c);
   Intent i=new Intent(c,MainActivity.class).putExtra("openSchedule",true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
   PendingIntent pi=PendingIntent.getActivity(c,703,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-  Notification notification=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(title).setContentText(msg).setStyle(new Notification.BigTextStyle().bigText(msg)).setAutoCancel(true).setNumber(n).setContentIntent(pi).build();
+  Notification notification=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(title).setContentText(msg).setStyle(new Notification.BigTextStyle().bigText(msg)).setAutoCancel(true).setOnlyAlertOnce(quiet).setNumber(n).setContentIntent(pi).build();
   NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)nm.notify(id,notification);
  }
- static boolean test(Context c){if(!allowed(c))return false;send(c,"설비관리 알림 테스트","점검일 및 미완료 작업 알림이 활성화되어 있습니다.",1,704);return true;}
+ static boolean test(Context c){if(!allowed(c))return false;send(c,"설비관리 알림 테스트","점검일 및 미완료 작업 알림이 활성화되어 있습니다.",1,704,false);return true;}
  static synchronized void notifyDue(Context c){
   if(!allowed(c))return;
   try{
@@ -49,13 +51,14 @@ public class ReminderReceiver extends BroadcastReceiver {
     String date=r.optString("deadline");String type=r.optString("type"),status=r.optString("status");
     if(date.isEmpty()&&(type.equals("고장")||status.equals("주의")||status.equals("고장")))date=r.optString("date");
     if(date.isEmpty())continue;if(type.equals("점검"))linkedInspections.add(aid+"|"+date);
-    if(date.compareTo(now)<=0){keys.add("r:"+r.optString("id")+":"+date);labels.add(names.get(aid)+" · "+r.optString("title","미완료 작업"));}
+    if(date.compareTo(now)<=0&&!date.equals(r.optString("reminderMutedDate"))){keys.add("r:"+r.optString("id")+":"+date);labels.add(names.get(aid)+" · "+r.optString("title","미완료 작업"));}
    }
-   for(int i=0;i<assets.length();i++){JSONObject a=assets.optJSONObject(i);if(a==null)continue;String date=a.optString("due"),aid=a.optString("id");if(!date.isEmpty()&&date.compareTo(now)<=0&&!linkedInspections.contains(aid+"|"+date)){keys.add("a:"+aid+":"+date);labels.add(a.optString("name","장비")+" · 정기점검");}}
+   for(int i=0;i<assets.length();i++){JSONObject a=assets.optJSONObject(i);if(a==null)continue;String date=a.optString("due"),aid=a.optString("id");if(!date.isEmpty()&&date.compareTo(now)<=0&&!linkedInspections.contains(aid+"|"+date)&&!date.equals(a.optString("reminderMutedDate"))){keys.add("a:"+aid+":"+date);labels.add(a.optString("name","장비")+" · 정기점검");}}
    if(keys.isEmpty()){NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)nm.cancel(ID);prefs(c).edit().remove("last_notice").apply();return;}
-   Collections.sort(keys);String sig=now+"|"+String.join(",",keys);if(sig.equals(prefs(c).getString("last_notice","")))return;
+   Collections.sort(keys);String sig=now+"|"+String.join(",",keys),old=prefs(c).getString("last_notice","");if(sig.equals(old))return;
+   boolean quiet=old.startsWith(now+"|")&&new HashSet<>(Arrays.asList(old.substring(now.length()+1).split(","))).containsAll(keys);
    StringBuilder msg=new StringBuilder();for(int i=0;i<Math.min(5,labels.size());i++){if(i>0)msg.append("\n");msg.append(labels.get(i));}if(labels.size()>5)msg.append("\n외 ").append(labels.size()-5).append("건");
-   send(c,"점검·정비 도래 "+keys.size()+"건",msg.toString(),keys.size(),ID);prefs(c).edit().putString("last_notice",sig).apply();
+   if(!quiet||activeDue(c))send(c,"점검·정비 도래 "+keys.size()+"건",msg.toString(),keys.size(),ID,quiet);prefs(c).edit().putString("last_notice",sig).apply();
   }catch(Exception ignored){}
  }
  @Override public void onReceive(Context c,Intent i){final PendingResult result=goAsync();final Context app=c.getApplicationContext();new Thread(()->{try{schedule(app);if(ACTION.equals(i.getAction())||afterMorning())notifyDue(app);}finally{result.finish();}}).start();}
