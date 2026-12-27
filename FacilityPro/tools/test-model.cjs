@@ -102,3 +102,14 @@ assert.equal(run('statistics().faults.length'),1);assert.equal(run("db.records[0
 run("deleteRecord(db.records[0].id)");assert.equal(run("asset('a2').status"),'정상');assert.equal(run('statistics().rs.length'),0);assert.equal(run('statistics().rank.length'),0);
 run("commit({...db,assets:db.assets.map(a=>a.id==='a1'?{...a,status:'고장'}:a)})");run("navigate('report')");assert.equal(run('statistics().unrecorded'),1);assert.equal(run('statistics().faults.length'),0);assert(els.get('app').innerHTML.includes('고장 이력 미등록 1대'));assert(!els.get('app').innerHTML.includes('AHU-G2'));
 console.log('PASS: legacy fault classification; current-only fault separated; actual deletion persisted; status restored; no normal-only equipment in fault ranking');
+
+// 1.0.10: independently mute a periodic inspection and a work deadline.
+run("commit({...fresh(),assets:[{id:'p1',name:'정기점검 설비',code:'P1',status:'정상',due:'2020-01-01'},{id:'p2',name:'고장 설비',code:'P2',status:'고장'}],records:[{id:'w1',assetId:'p2',date:'2020-01-02',deadline:'2020-01-03',type:'고장',title:'수리 예정',progress:'접수'}]})");
+run("navigate('schedule')");assert.equal(run('scheduleEntries().length'),2);assert.equal(run('scheduleEntries().filter(scheduleAlertEnabled).length'),2);assert.equal((els.get('app').innerHTML.match(/type="checkbox" checked/g)||[]).length,2);
+run("toggleScheduleAlert('r','w1','2020-01-03',false)");assert.equal(run('scheduleEntries().length'),2);assert.equal(run('db.records.filter(openWork).length'),1);assert.equal(run('scheduleEntries().filter(scheduleAlertEnabled).length'),1);assert.equal(JSON.parse(saved).records[0].reminderMutedDate,'2020-01-03');assert(els.get('app').innerHTML.includes('알림 꺼짐'));
+run("toggleScheduleAlert('a','p1','2020-01-01',false)");assert.equal(run('scheduleEntries().filter(scheduleAlertEnabled).length'),0);assert.equal(run("buildReport('schedule','월','2020-01-01','2020-01-31').rows.length"),2);assert.equal(JSON.parse(saved).assets[0].reminderMutedDate,'2020-01-01');
+const mutedBackup=saved;run('commit(fresh())');ctx.restore=mutedBackup;run('receiveImport(restore)');assert.equal(run('scheduleEntries().filter(scheduleAlertEnabled).length'),0);
+run("toggleScheduleAlert('r','w1','2020-01-03',true)");assert.equal(run('scheduleEntries().filter(scheduleAlertEnabled).length'),1);
+run("commit({...db,assets:db.assets.map(a=>a.id==='p1'?{...a,due:'2030-01-01'}:a)})");assert.equal(run('scheduleEntries().filter(scheduleAlertEnabled).length'),2);
+run("toggleScheduleAlert('a','p1','2020-01-01',false)");assert.equal(run('scheduleEntries().filter(scheduleAlertEnabled).length'),2);
+console.log('PASS: per-schedule alert checkbox, independent mute, retained overdue entries and reports, backup/restore, re-enable, changed date defaults to on');
